@@ -3,6 +3,7 @@ const {
     PermissionFlagsBits
 } = require('discord.js');
 
+const { db } = require('../../database/database');
 const { canModerate } = require('../../utils/permissions');
 
 module.exports = {
@@ -22,31 +23,54 @@ module.exports = {
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
 
     async execute(interaction) {
+        if (!interaction.guild) {
+            return interaction.reply({
+                content: '❌ Server only command.',
+                ephemeral: true
+            });
+        }
+
+        if (!interaction.memberPermissions.has(
+            PermissionFlagsBits.ManageRoles
+        )) {
+            return interaction.reply({
+                content: '❌ You need Manage Roles permission.',
+                ephemeral: true
+            });
+        }
+
         const user = interaction.options.getUser('user');
         const reason =
             interaction.options.getString('reason') || 'No reason provided';
 
         try {
-            const jailRoleId = process.env.JAIL_ROLE_ID;
+            // Get jail role from database
+            const settings = db.prepare(
+                'SELECT jail_role_id FROM jail_settings WHERE guild_id = ?'
+            ).get(interaction.guild.id);
 
-            if (!jailRoleId) {
+            if (!settings) {
                 return interaction.reply({
-                    content: '❌ Jail role is not configured.',
+                    content: '❌ Jail role is not configured. Use /setjailrole first.',
                     ephemeral: true
                 });
             }
 
-            const jailRole = await interaction.guild.roles.fetch(jailRoleId);
+            const jailRole = await interaction.guild.roles.fetch(
+                settings.jail_role_id
+            );
 
-            if (!jailRole) {
+            if (!jailRole || jailRole.managed || jailRole.id === interaction.guild.id) {
                 return interaction.reply({
-                    content: '❌ Jail role was not found.',
+                    content: '❌ The configured jail role is invalid.',
                     ephemeral: true
                 });
             }
 
             const target = await interaction.guild.members.fetch(user.id);
-            const executor = await interaction.guild.members.fetch(interaction.user.id);
+            const executor = await interaction.guild.members.fetch(
+                interaction.user.id
+            );
             const botMember = await interaction.guild.members.fetchMe();
 
             if (!canModerate(executor, target, botMember)) {
@@ -56,9 +80,21 @@ module.exports = {
                 });
             }
 
-            if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+            if (
+                executor.id !== interaction.guild.ownerId &&
+                jailRole.position >= executor.roles.highest.position
+            ) {
                 return interaction.reply({
-                    content: '❌ I need the Manage Roles permission.',
+                    content: '❌ Your highest role must be above the jail role.',
+                    ephemeral: true
+                });
+            }
+
+            if (!botMember.permissions.has(
+                PermissionFlagsBits.ManageRoles
+            )) {
+                return interaction.reply({
+                    content: '❌ I need Manage Roles permission.',
                     ephemeral: true
                 });
             }
@@ -87,7 +123,7 @@ module.exports = {
             console.error('Unjail command error:', error);
 
             return interaction.reply({
-                content: '❌ Could not release this member. Check role hierarchy and permissions.',
+                content: '❌ Could not release this member. Check bot permissions and role hierarchy.',
                 ephemeral: true
             });
         }

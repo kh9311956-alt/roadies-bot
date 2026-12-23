@@ -1,4 +1,8 @@
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const {
+    SlashCommandBuilder,
+    PermissionFlagsBits
+} = require('discord.js');
+
 const { canModerate } = require('../../utils/permissions');
 
 module.exports = {
@@ -15,22 +19,38 @@ module.exports = {
     async execute(interaction) {
         if (!interaction.guild) {
             return interaction.reply({
-                content: '❌ This command can only be used in a server.',
+                content: '❌ Server only command.',
                 ephemeral: true
             });
         }
 
         const user = interaction.options.getUser('user');
-        const reason = 'Timeout removed by moderator';
 
         try {
+            const executor = await interaction.guild.members.fetch(
+                interaction.user.id
+            );
+
             const target = await interaction.guild.members.fetch(user.id);
-            const executor = await interaction.guild.members.fetch(interaction.user.id);
             const botMember = await interaction.guild.members.fetchMe();
+
+            if (!executor.permissions.has(PermissionFlagsBits.ModerateMembers)) {
+                return interaction.reply({
+                    content: '❌ You need Moderate Members permission.',
+                    ephemeral: true
+                });
+            }
 
             if (!canModerate(executor, target, botMember)) {
                 return interaction.reply({
                     content: '❌ You cannot moderate this member.',
+                    ephemeral: true
+                });
+            }
+
+            if (!botMember.permissions.has(PermissionFlagsBits.ModerateMembers)) {
+                return interaction.reply({
+                    content: '❌ I need Moderate Members permission.',
                     ephemeral: true
                 });
             }
@@ -44,22 +64,22 @@ module.exports = {
 
             if (!target.moderatable) {
                 return interaction.reply({
-                    content: '❌ I cannot remove this member’s timeout. Check my role position and permissions.',
+                    content: '❌ I cannot remove this timeout. Check role hierarchy.',
                     ephemeral: true
                 });
             }
 
-            await target.timeout(null, reason);
+            await target.timeout(null, 'Timeout removed by moderator');
 
             return interaction.reply({
-                content: `✅ Timeout removed for **${user.tag}**.`,
-                ephemeral: true
+                content: `✅ Timeout removed for **${user.tag}**.`
             });
+
         } catch (error) {
             console.error('Untimeout command error:', error);
 
             return interaction.reply({
-                content: '❌ Could not remove the timeout. Check my permissions.',
+                content: '❌ Could not remove timeout. Check permissions.',
                 ephemeral: true
             });
         }

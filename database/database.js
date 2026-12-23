@@ -80,6 +80,11 @@ db.exec(`
     status TEXT DEFAULT 'open',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE TABLE IF NOT EXISTS jail_settings (
+    guild_id TEXT PRIMARY KEY,
+    jail_role_id TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 `);
 
 const queries = {

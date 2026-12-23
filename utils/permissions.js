@@ -1,80 +1,54 @@
-const {
-  PermissionFlagsBits
-} = require("discord.js");
+const { PermissionFlagsBits } = require('discord.js');
 
 function hasPermission(member, permission) {
-  if (!member) return false;
-
-  return member.permissions.has(permission);
+    return member.permissions.has(permission);
 }
 
 function isBotOwner(userId) {
-  const ownerId = process.env.BOT_OWNER_ID;
+    const ownerIds = (process.env.BOT_OWNER_IDS || '')
+        .split(',')
+        .map(id => id.trim())
+        .filter(Boolean);
 
-  return Boolean(ownerId && userId === ownerId);
+    return ownerIds.includes(userId);
 }
 
 function canModerate(executor, target, botMember) {
-  if (!executor || !target || !botMember) {
-    return {
-      allowed: false,
-      reason: "Member information unavailable."
-    };
-  }
+    if (!executor || !target || !botMember) return false;
 
-  if (target.id === executor.id) {
-    return {
-      allowed: false,
-      reason: "You cannot target yourself."
-    };
-  }
+    // Nobody can moderate themselves.
+    if (executor.id === target.id) return false;
 
-  if (target.id === botMember.id) {
-    return {
-      allowed: false,
-      reason: "You cannot target the bot."
-    };
-  }
+    // Bots and server owner cannot be moderated.
+    if (target.user.bot) return false;
+    if (target.id === target.guild.ownerId) return false;
 
-  if (target.guild.ownerId === target.id) {
-    return {
-      allowed: false,
-      reason: "The server owner cannot be targeted."
-    };
-  }
+    // Executor must have a higher role than target,
+    // unless executor is the server owner.
+    if (
+        executor.id !== target.guild.ownerId &&
+        target.roles.highest.comparePositionTo(
+            executor.roles.highest
+        ) >= 0
+    ) {
+        return false;
+    }
 
-  if (
-    executor.id !== target.guild.ownerId &&
-    executor.roles.highest.comparePositionTo(
-      target.roles.highest
-    ) <= 0
-  ) {
-    return {
-      allowed: false,
-      reason: "Target has an equal or higher role."
-    };
-  }
+    // Bot must have a higher role than target.
+    if (
+        target.roles.highest.comparePositionTo(
+            botMember.roles.highest
+        ) >= 0
+    ) {
+        return false;
+    }
 
-  if (
-    botMember.roles.highest.comparePositionTo(
-      target.roles.highest
-    ) <= 0
-  ) {
-    return {
-      allowed: false,
-      reason: "Bot role is not high enough."
-    };
-  }
-
-  return {
-    allowed: true,
-    reason: null
-  };
+    return true;
 }
 
 module.exports = {
-  hasPermission,
-  isBotOwner,
-  canModerate,
-  PermissionFlagsBits
+    hasPermission,
+    isBotOwner,
+    canModerate,
+    PermissionFlagsBits
 };
